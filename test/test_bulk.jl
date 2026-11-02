@@ -424,6 +424,83 @@ function test_affine_rows_reject_without_partial_updates()
     return
 end
 
+function test_reused_insertion_buffers()
+    for bulk in (true, false)
+        model = optimizer()
+        add_rows(functions, sets) =
+            bulk ? MOI.add_constraints(model, functions, sets) :
+            [MOI.add_constraint(model, f, s) for (f, s) in zip(functions, sets)]
+        x = MOI.add_variables(model, 3)
+        MOI.add_constraints(model, x, fill(MOI.GreaterThan(0.0), 3))
+        MOI.add_constraints(model, x, fill(MOI.LessThan(10.0), 3))
+        objective = 1.0 * x[1] + 2.0 * x[2] + 3.0 * x[3]
+        MOI.set(model, MOI.ObjectiveFunction{F}(), objective)
+        functions = [
+            1.0 * x[1] + x[2] + x[3],
+            F(
+                [
+                    MOI.ScalarAffineTerm(2.0, x[1]),
+                    MOI.ScalarAffineTerm(1.0, x[2]),
+                    MOI.ScalarAffineTerm(-1.0, x[1]),
+                ],
+                0.0,
+            ),
+            3.0 * x[1] + 2.0 * x[2] + x[3],
+        ]
+        expected = deepcopy(functions)
+        sets = MOI.EqualTo.([6.0, 3.0, 10.0])
+        indices = add_rows(functions, sets)
+        original_indices = copy(indices)
+        # Empty and larger insertions reuse the same numeric storage.
+        empty_row = F(MOI.ScalarAffineTerm{Float64}[], 0.0)
+        empty_index = only(add_rows([empty_row], [MOI.EqualTo(0.0)]))
+        y = MOI.add_variables(model, 2)
+        MOI.add_constraints(model, y, MOI.GreaterThan.([-1.0, -2.0]))
+        MOI.add_constraints(model, y, MOI.LessThan.([2.0, 3.0]))
+        other = 5.0 * y[2] + 4.0 * y[1] + x[1]
+        other_index = only(add_rows([other], [MOI.LessThan(20.0)]))
+        z = MOI.add_variables(model, 12)
+        @test indices == original_indices
+        for (ci, f, set) in zip(indices, expected, sets)
+            @test MOI.get(model, MOI.ConstraintFunction(), ci) ≈ f
+            @test MOI.get(model, MOI.ConstraintSet(), ci) == set
+        end
+        @test MOI.get(model, MOI.ConstraintFunction(), empty_index) ≈ empty_row
+        @test MOI.get(model, MOI.ConstraintFunction(), other_index) ≈ other
+        for (f, reference) in zip(functions, expected)
+            @test f.terms == reference.terms
+        end
+        # Caller-owned functions and returned indices do not borrow buffers.
+        empty!(functions[1].terms)
+        @test MOI.get(model, MOI.ConstraintFunction(), indices[1]) ≈ expected[1]
+        cost, lower, upper = native_columns(model)
+        @test cost == [1.0, 2.0, 3.0, zeros(14)...]
+        @test lower == [0.0, 0.0, 0.0, -1.0, -2.0, fill(-Inf, 12)...]
+        @test upper == [10.0, 10.0, 10.0, 2.0, 3.0, fill(Inf, 12)...]
+        @test length(z) == 12
+        MOI.empty!(model)
+        @test MOI.is_empty(model)
+        @test isempty(MOI.add_variables(model, 0))
+        @test isempty(add_rows(F[], MOI.EqualTo{Float64}[]))
+        @test MOI.is_empty(model)
+        variable = only(MOI.add_variables(model, 1))
+        @test variable == MOI.VariableIndex(1)
+        row = only(add_rows([1.0 * variable], [MOI.EqualTo(7.0)]))
+        MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+        MOI.set(model, MOI.ObjectiveFunction{F}(), 1.0 * variable)
+        MOI.optimize!(model)
+        @test MOI.get(model, MOI.TerminationStatus()) == MOI.OPTIMAL
+        @test MOI.get(model, MOI.VariablePrimal(), variable) ≈ 7.0
+        @test MOI.get(model, MOI.ConstraintPrimal(), row) ≈ 7.0
+        added = only(add_rows([2.0 * variable], [MOI.GreaterThan(12.0)]))
+        MOI.optimize!(model)
+        @test MOI.get(model, MOI.TerminationStatus()) == MOI.OPTIMAL
+        @test MOI.get(model, MOI.ConstraintFunction(), row) ≈ 1.0 * variable
+        @test MOI.get(model, MOI.ConstraintPrimal(), added) ≈ 14.0
+    end
+    return
+end
+
 function runtests()
     is_test(name) = startswith("$name", "test_")
     @testset "$name" for name in filter(is_test, names(@__MODULE__; all = true))

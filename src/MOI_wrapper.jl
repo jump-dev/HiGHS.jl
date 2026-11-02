@@ -261,6 +261,16 @@ function Base.unsafe_convert(::Type{Ptr{Cvoid}}, d::_CallbackData)
     return pointer_from_objref(d)
 end
 
+struct _Buffer
+    starts::Vector{HighsInt}
+    indices::Vector{HighsInt}
+    coefficients::Vector{Cdouble}
+    lower::Vector{Cdouble}
+    upper::Vector{Cdouble}
+end
+
+_Buffer() = _Buffer(HighsInt[], HighsInt[], Cdouble[], Cdouble[], Cdouble[])
+
 """
     Optimizer()
 
@@ -292,6 +302,9 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
 
     variable_info::typeof(_variable_info_dict())
     affine_constraint_info::typeof(_constraint_info_dict())
+
+    # HiGHS copies insertion data, so the numeric buffers can be reused.
+    buffer::Union{Nothing,_Buffer}
 
     # Mappings from variable and constraint names to their indices. These are
     # lazily built on-demand, so most of the time, they are `nothing`.
@@ -327,6 +340,7 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
             _constraint_info_dict(),
             nothing,
             nothing,
+            nothing,
             _Solution(),
             nothing,
             true,
@@ -347,6 +361,13 @@ end
 
 Base.cconvert(::Type{Ptr{Cvoid}}, model::Optimizer) = model
 Base.unsafe_convert(::Type{Ptr{Cvoid}}, model::Optimizer) = model.inner
+
+function _get_buffer(model::Optimizer)
+    if model.buffer === nothing
+        model.buffer = _Buffer()
+    end
+    return model.buffer::_Buffer
+end
 
 MOI.get(::Optimizer, ::MOI.SolverName) = "HiGHS"
 
@@ -390,6 +411,7 @@ function MOI.empty!(model::Optimizer)
     empty!(model.binaries)
     empty!(model.variable_info)
     empty!(model.affine_constraint_info)
+    model.buffer = nothing
     model.name_to_variable = nothing
     model.name_to_constraint_index = nothing
     empty!(model.solution)
@@ -882,17 +904,12 @@ function MOI.add_variables(model::Optimizer, n::Int)
         return indices
     end
     first_column = length(model.variable_info)
-    ret = Highs_addCols(
-        model,
-        n,
-        zeros(Cdouble, n),
-        fill(-Inf, n),
-        fill(Inf, n),
-        0,
-        C_NULL,
-        C_NULL,
-        C_NULL,
-    )
+    buffer = _get_buffer(model)
+    costs = fill!(resize!(buffer.coefficients, n), 0.0)
+    lower = fill!(resize!(buffer.lower, n), -Inf)
+    upper = fill!(resize!(buffer.upper, n), Inf)
+    ret =
+        Highs_addCols(model, n, costs, lower, upper, 0, C_NULL, C_NULL, C_NULL)
     _check_ret(ret)
     for i in 1:n
         info =
@@ -1621,8 +1638,9 @@ function MOI.add_constraints(
     if n == 0
         return indices
     end
-    columns = Vector{HighsInt}(undef, n)
-    lower, upper = Vector{Cdouble}(undef, n), Vector{Cdouble}(undef, n)
+    buffer = _get_buffer(model)
+    columns = resize!(buffer.indices, n)
+    lower, upper = resize!(buffer.lower, n), resize!(buffer.upper, n)
     for i in 1:n
         info = _info(model, variables[i])
         if S != MOI.LessThan{Float64}
@@ -1902,9 +1920,11 @@ function _indices_and_coefficients(
     model::Optimizer,
     f::MOI.ScalarAffineFunction{Float64},
 )
-    f_canon = MOI.Utilities.canonical(f)
+    f_canon = MOI.Utilities.is_canonical(f) ? f : MOI.Utilities.canonical(f)
     nnz = length(f_canon.terms)
-    indices, coefficients = zeros(HighsInt, nnz), zeros(Cdouble, nnz)
+    buffer = _get_buffer(model)
+    indices = resize!(buffer.indices, nnz)
+    coefficients = resize!(buffer.coefficients, nnz)
     _indices_and_coefficients(indices, coefficients, model, f_canon)
     return indices, coefficients
 end
@@ -1957,17 +1977,25 @@ function MOI.add_constraints(
     if n == 0
         return constraints
     end
-    canonical = map(functions) do f
+    canonical = functions
+    nnz = 0
+    for (i, f) in enumerate(functions)
         if !iszero(f.constant)
             throw(MOI.ScalarFunctionConstantNotZero{Float64,F,S}(f.constant))
         end
-        return MOI.Utilities.is_canonical(f) ? f : MOI.Utilities.canonical(f)
+        if !MOI.Utilities.is_canonical(f)
+            if canonical === functions
+                canonical = copy(functions)
+            end
+            canonical[i] = MOI.Utilities.canonical(f)
+        end
+        nnz += length(canonical[i].terms)
     end
-    nnz = sum(f -> length(f.terms), canonical)
-    starts = Vector{HighsInt}(undef, n + 1)
-    columns = Vector{HighsInt}(undef, nnz)
-    coefficients = Vector{Cdouble}(undef, nnz)
-    lower, upper = Vector{Cdouble}(undef, n), Vector{Cdouble}(undef, n)
+    buffer = _get_buffer(model)
+    starts = resize!(buffer.starts, n + 1)
+    columns = resize!(buffer.indices, nnz)
+    coefficients = resize!(buffer.coefficients, nnz)
+    lower, upper = resize!(buffer.lower, n), resize!(buffer.upper, n)
     position = 1
     for i in 1:n
         starts[i] = position - 1
@@ -2470,6 +2498,8 @@ function _Highs_run_workaround_issue_316(model::Optimizer)
 end
 
 function MOI.optimize!(model::Optimizer)
+    # HiGHS owns the inserted data; release temporary storage before solving.
+    model.buffer = nothing
     model.conflict_solver = nothing
     for info in model.binaries
         Highs_changeColBounds(
