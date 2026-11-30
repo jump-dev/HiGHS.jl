@@ -9,6 +9,14 @@ using Test
 import HiGHS
 import MathOptInterface as MOI
 
+function runtests()
+    is_test(name) = startswith("$name", "test_")
+    @testset "$name" for name in filter(is_test, names(@__MODULE__; all = true))
+        getfield(@__MODULE__, name)()
+    end
+    return
+end
+
 const F = MOI.ScalarAffineFunction{Float64}
 const SETS = (
     MOI.GreaterThan{Float64},
@@ -421,14 +429,6 @@ function test_affine_rows_reject_without_partial_updates()
     @test MOI.get(model, MOI.ConstraintSet(), mixed) == sets
     @test typeof(mixed[1]) == MOI.ConstraintIndex{F,typeof(sets[1])}
     @test typeof(mixed[2]) == MOI.ConstraintIndex{F,typeof(sets[2])}
-    return
-end
-
-function runtests()
-    is_test(name) = startswith("$name", "test_")
-    @testset "$name" for name in filter(is_test, names(@__MODULE__; all = true))
-        getfield(@__MODULE__, name)()
-    end
     return
 end
 
