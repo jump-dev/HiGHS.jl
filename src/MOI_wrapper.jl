@@ -1606,16 +1606,14 @@ function MOI.add_constraints(
     sets::Vector{S},
 ) where {S<:_SCALAR_SETS}
     n = length(variables)
-    n == length(sets) || throw(
-        DimensionMismatch("number of variables does not match number of sets"),
-    )
+    if n != length(sets)
+        msg = "number of variables does not match number of sets"
+        throw(DimensionMismatch(msg))
+    end
     # Mixed set types retain the scalar fallback's concrete index types and
     # permit adding opposite bounds on the same variable in one call.
     if !isconcretetype(S)
-        return [
-            MOI.add_constraint(model, variable, set) for
-            (variable, set) in zip(variables, sets)
-        ]
+        return MOI.add_constraint.(model, variables, sets)
     end
     indices = Vector{MOI.ConstraintIndex{MOI.VariableIndex,S}}(undef, n)
     if n == 0
@@ -1944,13 +1942,12 @@ function MOI.add_constraints(
     sets::Vector{S},
 ) where {S<:_SCALAR_SETS}
     n = length(functions)
-    n == length(sets) || throw(
-        DimensionMismatch("number of functions does not match number of sets"),
-    )
+    if n != length(sets)
+        msg = "number of functions does not match number of sets"
+        throw(DimensionMismatch(msg))
+    end
     if !isconcretetype(S)
-        return [
-            MOI.add_constraint(model, f, s) for (f, s) in zip(functions, sets)
-        ]
+        return MOI.add_constraint.(model, functions, sets)
     end
     F = MOI.ScalarAffineFunction{Float64}
     constraints = Vector{MOI.ConstraintIndex{F,S}}(undef, n)
