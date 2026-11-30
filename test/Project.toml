@@ -1,0 +1,10 @@
+[deps]
+Bzip2_jll = "6e34b625-4abd-537c-b88f-471c36dfa7a0"
+ParallelTestRunner = "d3525ed8-44d0-4b2c-a655-542cee43accc"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[compat]
+# Bzip2_jll 1.0.10 fails JuliaC's safe trimming verification in __init__.
+Bzip2_jll = "1.0.8 - 1.0.9"
+ParallelTestRunner = "2.4.2"
+Test = "1"

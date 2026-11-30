@@ -50,7 +50,10 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
       - shell: julia --color=yes --project=test/JuliaC/MyApp {0}
         run: |
-          using Pkg
+          using Pkg, TOML
+          bzip2_compat = TOML.parsefile("test/Project.toml")["compat"]["Bzip2_jll"]
+          Pkg.add(PackageSpec(name="Bzip2_jll", version=bzip2_compat))
+          Pkg.compat("Bzip2_jll", bzip2_compat)
           Pkg.develop(PackageSpec(path=pwd()))
           Pkg.instantiate()
       - shell: julia --color=yes --project=test/JuliaC {0}
