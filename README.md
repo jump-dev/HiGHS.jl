@@ -1,7 +1,7 @@
 # HiGHS.jl
 
-[![Build Status](https://github.com/jump-dev/HiGHS.jl/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/jump-dev/HiGHS.jl/actions?query=workflow%3ACI)
-[![codecov](https://codecov.io/gh/jump-dev/HiGHS.jl/branch/master/graph/badge.svg)](https://codecov.io/gh/jump-dev/HiGHS.jl)
+[![Build Status](https://github.com/jump-dev/HiGHS.jl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jump-dev/HiGHS.jl/actions?query=workflow%3ACI)
+[![codecov](https://codecov.io/gh/jump-dev/HiGHS.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/jump-dev/HiGHS.jl)
 
 [HiGHS.jl](https://github.com/jump-dev/HiGHS.jl) is a wrapper for the
 [HiGHS](https://highs.dev) solver.
@@ -24,7 +24,7 @@ If you have a reproducible example of a bug, please [open a GitHub issue](https:
 
 ## License
 
-`HiGHS.jl` is licensed under the [MIT License](https://github.com/jump-dev/HiGHS.jl/blob/master/LICENSE.md).
+`HiGHS.jl` is licensed under the [MIT License](https://github.com/jump-dev/HiGHS.jl/blob/main/LICENSE.md).
 
 The underlying solver, [ERGO-Code/HiGHS](https://github.com/ERGO-Code/HiGHS), is
 licensed under the [MIT license](https://github.com/ERGO-Code/HiGHS/blob/master/LICENSE).
