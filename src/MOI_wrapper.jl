@@ -3604,8 +3604,11 @@ function _set_default_callback(model::Optimizer)
     )
     ret = Highs_setCallback(model, callback_cfn, C_NULL)
     _check_ret(ret)
-    ret = Highs_startCallback(model, kHighsCallbackSimplexInterrupt)
-    _check_ret(ret)
+    # See Issue 390. Since HiGHS@1.11, the SimplexInterrupt callback copies
+    # num_col doubles at every simplex iteration ERGO-Code/HiGHS#3850
+    # Re-enable once HiGHS_jll includes ERGO-Code/HiGHS/pull/3851.
+    # ret = Highs_startCallback(model, kHighsCallbackSimplexInterrupt)
+    # _check_ret(ret)
     ret = Highs_startCallback(model, kHighsCallbackIpmInterrupt)
     _check_ret(ret)
     ret = Highs_startCallback(model, kHighsCallbackMipInterrupt)
