@@ -2592,6 +2592,20 @@ function Highs_resetThreadScheduler(blocking)
 end
 
 """
+    Highs_getThreadSchedulerNumThreads()
+
+Get the number of threads used by the scheduler of the calling thread.
+
+If the `threads` option is nonzero and differs from this value, [`Highs_resetThreadScheduler`](@ref) must be called before the next [`Highs_run`](@ref) or `Highs_XXXcall`. A `threads` option of 0 accepts a scheduler of any size.
+
+# Returns
+The number of scheduler threads, or 0 if the calling thread has no scheduler.
+"""
+function Highs_getThreadSchedulerNumThreads()
+    ccall((:Highs_getThreadSchedulerNumThreads, libhighs), HighsInt, ())
+end
+
+"""
     Highs_getCallbackDataOutItem(data_out, item_name)
 
 Get a void* pointer to a callback data item
@@ -2609,16 +2623,16 @@ end
 """
     Highs_setCallbackSolution(data_in, num_entries, value)
 
-Set a solution within a callback by passing a subset of the values.
+Set a solution within a callback by passing a value for every column.
 
-For any values that are unavailable/unknown, pass kHighsUndefined.
+For any values that are unavailable/unknown, pass kHighsUndefined. To pass values for only some columns, use [`Highs_setCallbackSparseSolution`](@ref).
 
 # Arguments
 * `data_in`: A pointer to the callback input data instance.
-* `num_entries`: Number of variables in the set
-* `value`: An array of length [num\\_entries <= num\\_col] with column solution values.
+* `num_entries`: The number of columns in the model
+* `value`: An array of length [num\\_col] with column solution values.
 # Returns
-A `kHighsStatus` constant indicating whether the call succeeded.
+A `kHighsStatus` constant indicating whether the call succeeded. If num\\_entries is not equal to num\\_col, kHighsStatusError is returned and no values are set.
 """
 function Highs_setCallbackSolution(data_in, num_entries, value)
     ccall((:Highs_setCallbackSolution, libhighs), HighsInt, (Ptr{HighsCallbackDataIn}, HighsInt, Ptr{Cdouble}), data_in, num_entries, value)
@@ -2663,7 +2677,7 @@ Initialize optional extras and cache the result.
 Only the first call attempts initialization; subsequent calls return the cached result, regardless of arguments, unless extras are explicitly unloaded. Not needed for statically linked extras.
 
 # Arguments
-* `directory`: Directory containing the extras library. NULL means empty.
+* `directory`: Directory containing the extras library, UTF-8 encoded. NULL means empty.
 * `search_if_empty`: If nonzero, search default library directories when directory is NULL or empty.
 # Returns
 kHighsStatusOk on success, kHighsStatusError on failure.
@@ -2792,13 +2806,13 @@ const HighsUInt = Cuint
 
 const CMAKE_BUILD_TYPE = "Release"
 
-const HIGHS_GITHASH = "f3f113d230"
+const HIGHS_GITHASH = "ae2dc9ee98"
 
 const HIGHS_VERSION_MAJOR = 1
 
 const HIGHS_VERSION_MINOR = 16
 
-const HIGHS_VERSION_PATCH = 0
+const HIGHS_VERSION_PATCH = 1
 
 const HIGHSINT_FORMAT = "d"
 
@@ -2876,6 +2890,7 @@ const kHighsCallbackMipDefineLazyConstraints = HighsInt(8)
 const kHighsCallbackCallbackMipUserSolution = HighsInt(9)
 const kHighsCallbackQpFirstFeasiblePoint = HighsInt(10)
 const kHighsCallbackQpInterrupt = HighsInt(11)
+const kHighsCallbackPdlpInterrupt = HighsInt(12)
 const kHighsIisStrategyLight = HighsInt(0)
 const kHighsIisStrategyFromLpRowPriority = HighsInt(6)
 const kHighsIisStrategyFromLpColPriority = HighsInt(14)
