@@ -995,6 +995,10 @@ function MOI.delete(model::Optimizer, v::MOI.VariableIndex)
         model.multi_objective =
             MOI.Utilities.filter_variables(!=(v), model.multi_objective)
     end
+    if model.hessian !== nothing
+        keep = setdiff(1:size(model.hessian, 1), col + 1)
+        model.hessian = model.hessian[keep, keep]
+    end
     model.name_to_variable = nothing
     model.name_to_constraint_index = nothing
     return
@@ -2631,6 +2635,11 @@ function MOI.get(model::Optimizer, attr::MOI.DualObjectiveValue)
         ret = Highs_getObjectiveOffset(model, offset)
         _check_ret(ret)
         dual_objective_value += offset[]
+        if model.hessian !== nothing
+            Q = LinearAlgebra.Symmetric(model.hessian, :L)
+            x = view(model.solution.colvalue, axes(Q, 1))
+            dual_objective_value -= LinearAlgebra.dot(x, Q, x) / 2
+        end
     end
     # Column components of the dual objective value
     set = Cint[
