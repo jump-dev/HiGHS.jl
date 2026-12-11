@@ -984,6 +984,7 @@ function MOI.delete(model::Optimizer, v::MOI.VariableIndex)
     col = column(model, v)
     ret = Highs_deleteColsByRange(model, col, col)
     _check_ret(ret)
+    delete!(model.binaries, _info(model, v))
     delete!(model.variable_info, v)
     for other_info in values(model.variable_info)
         if other_info.column > col

@@ -785,6 +785,22 @@ function test_delete_integrality()
     return
 end
 
+function test_delete_binary_variable()
+    model = HiGHS.Optimizer()
+    MOI.set(model, MOI.Silent(), true)
+    x, _ = MOI.add_constrained_variable(model, MOI.ZeroOne())
+    y, _ = MOI.add_constrained_variable(model, MOI.GreaterThan(3.0))
+    f = 1.0 * x + 1.0 * y
+    MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+    MOI.set(model, MOI.ObjectiveFunction{typeof(f)}(), f)
+    MOI.optimize!(model)
+    MOI.delete(model, x)
+    MOI.optimize!(model)
+    @test MOI.get(model, MOI.TerminationStatus()) == MOI.OPTIMAL
+    @test ≈(MOI.get(model, MOI.VariablePrimal(), y), 3.0; atol = 1e-6)
+    return
+end
+
 function test_copy_to_unsupported_constraint()
     src = MOI.Utilities.Model{Float64}()
     x = MOI.add_variable(src)
