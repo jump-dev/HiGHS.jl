@@ -879,6 +879,59 @@ function test_DualObjectiveValue_int()
     return
 end
 
+function test_DualObjectiveValue_quadratic()
+    for sense in (MOI.MIN_SENSE, MOI.MAX_SENSE)
+        model = HiGHS.Optimizer()
+        MOI.set(model, MOI.Silent(), true)
+        x = MOI.add_variables(model, 2)
+        MOI.add_constraint.(model, x, MOI.GreaterThan(0.0))
+        MOI.add_constraint(model, 1.0 * x[1] + x[2], MOI.GreaterThan(1.5))
+        f =
+            1.0 * x[1] * x[1] +
+            1.0 * x[1] * x[2] +
+            1.0 * x[2] * x[2] +
+            x[1] +
+            1.0
+        if sense == MOI.MAX_SENSE
+            f = -f
+        end
+        MOI.set(model, MOI.ObjectiveSense(), sense)
+        MOI.set(model, MOI.ObjectiveFunction{typeof(f)}(), f)
+        MOI.optimize!(model)
+        @test MOI.get(model, MOI.TerminationStatus()) == MOI.OPTIMAL
+        obj = sense == MOI.MIN_SENSE ? 3.1875 : -3.1875
+        @test ≈(MOI.get(model, MOI.ObjectiveValue()), obj; atol = 1e-5)
+        @test ≈(MOI.get(model, MOI.DualObjectiveValue()), obj; atol = 1e-5)
+        @test ≈(MOI.get(model, MOI.ObjectiveBound()), obj; atol = 1e-5)
+        @test ≈(MOI.get(model, MOI.RelativeGap()), 0.0; atol = 1e-5)
+    end
+    return
+end
+
+function test_delete_variable_quadratic_objective()
+    model = HiGHS.Optimizer()
+    MOI.set(model, MOI.Silent(), true)
+    x = MOI.add_variables(model, 3)
+    MOI.add_constraint.(model, x, MOI.GreaterThan(0.0))
+    f =
+        1.0 * x[1] * x[1] +
+        1.0 * x[2] * x[2] +
+        1.0 * x[1] * x[3] +
+        1.0 * x[3] * x[3]
+    MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+    attr = MOI.ObjectiveFunction{typeof(f)}()
+    MOI.set(model, attr, f)
+    MOI.delete(model, x[2])
+    g = 1.0 * x[1] * x[1] + 1.0 * x[1] * x[3] + 1.0 * x[3] * x[3]
+    @test ≈(MOI.get(model, attr), g)
+    MOI.add_constrained_variable(model, MOI.GreaterThan(0.0))
+    MOI.add_constraint(model, 1.0 * x[1] + x[3], MOI.GreaterThan(1.5))
+    MOI.optimize!(model)
+    @test ≈(MOI.get(model, MOI.ObjectiveValue()), 1.6875; atol = 1e-5)
+    @test ≈(MOI.get(model, MOI.DualObjectiveValue()), 1.6875; atol = 1e-5)
+    return
+end
+
 function test_continuous_objective_bound()
     model = HiGHS.Optimizer()
     MOI.set(model, MOI.Silent(), true)
